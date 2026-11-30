@@ -1,4 +1,5 @@
 brew "agent-browser"
+brew "agent-desktop"
 brew "asciinema"
 brew "atuin"
 brew "autoconf"
