@@ -26,10 +26,10 @@ return {
   config = function()
     require("mason").setup()
     require("mason-lspconfig").setup({
-      ensure_installed = { "dockerls", "erlangls", "expert", "graphql", "sqlls", "lua_ls",
+      ensure_installed = { "dockerls", "erlangls", "graphql", "sqlls", "lua_ls",
         "ts_ls", "typos_lsp", "yamlls", "rust_analyzer", "zls", },
       automatic_installation = true,
-      automatic_enable = true,
+      automatic_enable = { exclude = { 'expert' } },
     })
 
     local lspconfig = require('lspconfig')
@@ -46,7 +46,7 @@ return {
           group = format_on_save_group,
           buffer = bufnr,
           callback = function()
-            vim.lsp.buf.format({ bufnr = bufnr })
+            vim.lsp.buf.format({ bufnr = bufnr, timeout_ms = 5000 })
           end,
         })
       end
@@ -96,21 +96,16 @@ return {
       end
     })
 
-    vim.lsp.config('expert', {
+    vim.lsp.config('dexter', {
       on_attach = on_attach,
       capabilities = capabilities,
-      filetypes = { 'elixir', 'eelixir', 'heex', 'surface' },
-      root_dir = function(bufnr, on_dir)
-        local fname = vim.api.nvim_buf_get_name(bufnr)
-        -- Walk up to find mix.exs files; if 2 found, use the higher one (umbrella root)
-        local matches = vim.fs.find({ 'mix.exs' }, { upward = true, limit = 2, path = fname })
-        local child_or_root_path, maybe_umbrella_path = unpack(matches)
-        local root = vim.fs.dirname(maybe_umbrella_path or child_or_root_path)
-        on_dir(root)
+      cmd = function(dispatchers, config)
+        return vim.lsp.rpc.start({ 'dexter', 'lsp', config.root_dir }, dispatchers)
       end,
+      root_markers = { '.git', 'mix.exs' },
     })
 
-    vim.lsp.enable 'expert'
+    vim.lsp.enable 'dexter'
 
     local lsp_group = vim.api.nvim_create_augroup('UserLspConfig', {})
     vim.api.nvim_create_autocmd('LspAttach', {
