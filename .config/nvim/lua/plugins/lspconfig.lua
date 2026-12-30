@@ -29,7 +29,7 @@ return {
       ensure_installed = { "dockerls", "erlangls", "graphql", "sqlls", "lua_ls",
         "ts_ls", "typos_lsp", "yamlls", "rust_analyzer", "zls", },
       automatic_installation = true,
-      automatic_enable = { exclude = { 'expert' } },
+      automatic_enable = true,
     })
 
     local lspconfig = require('lspconfig')
