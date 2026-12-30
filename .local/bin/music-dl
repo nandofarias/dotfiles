@@ -15,6 +15,16 @@ RED='\033[0;31m'
 BOLD='\033[1m'
 RESET='\033[0m'
 
+urlquote() {
+  python3 -c 'import sys, urllib.parse; print(urllib.parse.quote(sys.argv[1], safe=sys.argv[2]))' "$1" "${2-/}"
+}
+
+trim() {
+  local s="$1"
+  s="${s#"${s%%[![:space:]]*}"}"
+  printf '%s' "${s%"${s##*[![:space:]]}"}"
+}
+
 FORMAT="flac"
 OUTPUT_DIR="$HOME/Music/Downloads"
 QUERY=""
@@ -90,7 +100,7 @@ embed_album_art() {
   fi
 
   local encoded_query
-  encoded_query=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$search_query'))")
+  encoded_query=$(urlquote "$search_query")
 
   local mb_id=""
   if [[ -n "$album" ]]; then
@@ -159,8 +169,8 @@ fetch_lyrics() {
   fi
 
   local encoded_artist encoded_title
-  encoded_artist=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$artist'))")
-  encoded_title=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$title'))")
+  encoded_artist=$(urlquote "$artist")
+  encoded_title=$(urlquote "$title")
 
   local lrc_data
   lrc_data=$(curl -s "https://lrclib.net/api/get?artist_name=${encoded_artist}&track_name=${encoded_title}" 2>/dev/null)
@@ -212,10 +222,10 @@ post_process_tracks() {
 
     # Strip collab artists for lookups
     local primary_artist="${artist%%,*}"
-    primary_artist="$(echo "$primary_artist" | xargs)"
+    primary_artist="$(trim "$primary_artist")"
 
     # Clean title (remove "Artist - " prefix that YouTube adds)
-    title=$(echo "$title" | sed "s/^${primary_artist} - //")
+    title="${title#"$primary_artist - "}"
 
     # Album art: once per album
     if [[ "$art_done" == false ]]; then
@@ -226,7 +236,7 @@ post_process_tracks() {
       # If it worked, embed same art in all files
       local cover_check
       if [[ "$format" == "flac" ]]; then
-        cover_check=$(metaflac --export-picture-to=- "$file" 2>/dev/null | wc -c)
+        cover_check=$(metaflac --export-picture-to=- "$file" 2>/dev/null | wc -c || true)
       fi
       if [[ "${cover_check:-0}" -gt 0 ]]; then
         local tmp_art="${dest}/.cover_tmp.jpg"
@@ -285,14 +295,14 @@ download_playlist() {
     if [[ "$FORMAT" == "flac" ]] && command -v metaflac &>/dev/null; then
       artist=$(metaflac --show-tag=ARTIST "$file" 2>/dev/null | sed 's/^[^=]*=//')
       local primary="${artist%%,*}"
-      primary="$(echo "$primary" | xargs)"
+      primary="$(trim "$primary")"
       if [[ -n "$primary" ]]; then
         metaflac --remove-tag=ALBUMARTIST --set-tag="ALBUMARTIST=$primary" "$file"
       fi
     elif command -v ffprobe &>/dev/null; then
       artist=$(ffprobe -v quiet -print_format json -show_format "$file" 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin).get('format',{}).get('tags',{}).get('artist',''))" 2>/dev/null)
       local primary="${artist%%,*}"
-      primary="$(echo "$primary" | xargs)"
+      primary="$(trim "$primary")"
       if [[ -n "$primary" ]]; then
         local tmp="${file}.tmp.${FORMAT}"
         ffmpeg -y -i "$file" -metadata "album_artist=$primary" -c copy "$tmp" 2>/dev/null && mv "$tmp" "$file"
@@ -345,7 +355,7 @@ if [[ "$MODE" == "album" ]]; then
   echo ""
 
   # Search for actual YouTube playlists using the playlist filter (sp=EgIQAw)
-  encoded_query=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$search_term album'))")
+  encoded_query=$(urlquote "$search_term album")
   echo -e "${CYAN}📋 Looking for playlists...${RESET}"
   playlist_results=$(yt-dlp "https://www.youtube.com/results?search_query=${encoded_query}&sp=EgIQAw%253D%253D" \
     --flat-playlist --print "%(id)s|%(title)s|%(playlist_count)s|%(channel)s|%(url)s" \
@@ -466,8 +476,8 @@ tag_single_track() {
   fi
 
   # Trim whitespace
-  mb_artist="$(echo "$mb_artist" | xargs)"
-  mb_title="$(echo "$mb_title" | xargs)"
+  mb_artist="$(trim "$mb_artist")"
+  mb_title="$(trim "$mb_title")"
 
   echo ""
   echo -e "${CYAN}🏷️  Looking up metadata...${RESET}"
@@ -485,7 +495,7 @@ tag_single_track() {
   fi
 
   local encoded_query
-  encoded_query=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$mb_query', safe=':+\"'))")
+  encoded_query=$(urlquote "$mb_query" ':+"')
 
   local mb_url="https://musicbrainz.org/ws/2/recording/?query=${encoded_query}&fmt=json&limit=1"
 
